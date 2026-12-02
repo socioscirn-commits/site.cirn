@@ -1,0 +1,18 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_USER: cirn, POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: cirn }
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U cirn"], interval: 10s, retries: 5 }
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: "postgresql://cirn:${DB_PASSWORD}@db:5432/cirn"
+      AUTH_SECRET: "${AUTH_SECRET}"
+      NEXT_PUBLIC_SITE_URL: "${NEXT_PUBLIC_SITE_URL}"
+      PIX_KEY: "${PIX_KEY:-}"
+    ports: ["3000:3000"]
+volumes: { dbdata: {} }

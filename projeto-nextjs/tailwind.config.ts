@@ -1,0 +1,2 @@
+import type { Config } from 'tailwindcss';
+export default { content: ['./src/**/*.{ts,tsx}'], theme: { extend: { colors: { ink: 'var(--ink)', mute: 'var(--mute)', gold: 'var(--gold)', sand: 'var(--sand)', line: 'var(--line)', slate: 'var(--slate)' }, fontFamily: { serif: ['var(--font-serif)', 'Georgia', 'serif'], sans: ['var(--font-sans)', 'system-ui', 'sans-serif'] } } }, plugins: [] } satisfies Config;

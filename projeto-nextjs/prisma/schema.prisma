@@ -1,0 +1,155 @@
+generator client { provider = "prisma-client-js" }
+datasource db { provider = "postgresql"; url = env("DATABASE_URL") }
+
+enum Role { ADMIN EDITOR SELLER }
+enum Status { DRAFT PENDING APPROVED REJECTED PAUSED }
+enum AgeGroup { CRIANCAS ADOLESCENTES JOVENS }
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(EDITOR)
+  permissions  String[] // ex.: "noticias", "eventos", "parasha", "sinagoga", "brotos", "chaguim"
+  canPublish   Boolean  @default(false)
+  phone         String?  @unique // WhatsApp, só dígitos com DDI
+  phoneVerified Boolean  @default(false)
+  challenges    LoginChallenge[]
+  accessLogs    AccessLog[]
+  seller       Seller?
+  posts         Post[] @relation("author")
+  approvedPosts Post[] @relation("approver")
+  createdAt    DateTime @default(now())
+}
+
+model Seller {
+  id        String    @id @default(cuid())
+  slug      String    @unique
+  name      String
+  bio       String
+  email     String
+  whatsapp  String    // somente dígitos, com DDI (ex.: 5584...)
+  status    Status    @default(PENDING)
+  userId    String?   @unique
+  user      User?     @relation(fields: [userId], references: [id])
+  products  Product[]
+  createdAt DateTime  @default(now())
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  sellerId    String
+  seller      Seller   @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  title       String
+  description String
+  priceCents  Int
+  category    String
+  stock       Int      @default(0)
+  available   Boolean  @default(true)
+  images      String[]
+  status      Status   @default(PENDING) // só aparece após aprovação do administrador
+  createdAt   DateTime @default(now())
+  @@index([status, category])
+}
+
+model Campaign { // Tsedacá. Sem dados de doadores.
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  goalCents   Int
+  raisedCents Int      @default(0) // atualizado manualmente até haver integração de pagamento
+  imageUrl    String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+model BrotosActivity {
+  id              String   @id @default(cuid())
+  title           String
+  group           AgeGroup
+  description     String
+  startsAt        DateTime?
+  published       Boolean  @default(false)
+  requiresConsent Boolean  @default(true) // autorização dos responsáveis (LGPD)
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String
+  createdAt DateTime @default(now())
+}
+
+enum PostType { NOTICIA EVENTO PARASHA SINAGOGA BROTOS CHAGUIM }
+
+model Post {
+  id           String      @id @default(cuid())
+  type         PostType
+  title        String
+  summary      String?
+  body         String      @db.Text
+  status       Status      @default(DRAFT) // DRAFT -> PENDING -> APPROVED (publicado) | REJECTED
+  authorId     String
+  author       User        @relation("author", fields: [authorId], references: [id])
+  approvedById String?
+  approvedBy   User?       @relation("approver", fields: [approvedById], references: [id])
+  approvedAt   DateTime?
+  publishedAt  DateTime?
+  reviewNote   String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  versions     PostVersion[]
+  @@index([type, status])
+}
+
+model PostVersion { // histórico de versões
+  id        String   @id @default(cuid())
+  postId    String
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  title     String
+  body      String   @db.Text
+  authorId  String
+  createdAt DateTime @default(now())
+}
+
+model LoginChallenge { // códigos de verificação (guardados só como hash)
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel      String    // WHATSAPP | EMAIL
+  purpose      String    // LOGIN | RECOVERY | NEWPHONE
+  codeHash     String
+  pendingPhone String?
+  attempts     Int       @default(0)
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime  @default(now())
+}
+
+model AccessLog { // histórico de acessos por usuário
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event     String
+  ip        String
+  userAgent String
+  createdAt DateTime @default(now())
+  @@index([userId, createdAt])
+}
+
+model SiteConfig { // aparência do site: publicado x rascunho
+  id        String   @id
+  published Json?
+  draft     Json?
+  updatedAt DateTime @updatedAt
+}
+
+model SiteConfigVersion { // histórico de versões publicadas
+  id        String   @id @default(cuid())
+  config    Json
+  authorId  String
+  createdAt DateTime @default(now())
+}
